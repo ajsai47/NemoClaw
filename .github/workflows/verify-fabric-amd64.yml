@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Claude-Mem Fabric AMD64
+on:
+  push:
+    branches: [codex/verify-fabric-amd64]
+permissions:
+  contents: read
+jobs:
+  fabric:
+    if: github.repository == 'ajsai47/NemoClaw'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      AGENT_PLATFORM: linux/amd64
+      CANDIDATE: 27d3306e4bb956862465e199f2975597aa6b258b
+      BASE: 352ef3847ae6b58b055234c5ff1f6dbdc52be1d8
+      NEMOCLAW_TEST_OPENCLAW_IMAGE: nc-fabric:openclaw
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 12
+          persist-credentials: false
+      - name: Verify native runner and select exact PR revision
+        run: |
+          test "$RUNNER_ARCH" = X64
+          test "$(uname -m)" = x86_64
+          cp verification/upgrade.mjs "$RUNNER_TEMP/"
+          git checkout --detach "$CANDIDATE"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          df -h /
+          rustup show active-toolchain
+          echo "Native $(uname -m), candidate $CANDIDATE, baseline $BASE" >> "$GITHUB_STEP_SUMMARY"
+      - uses: ./.github/actions/containerd-store
+      - name: Build and verify native OpenClaw image
+        run: |
+          test "$(docker info --format '{{.Architecture}}')" = x86_64
+          cargo images fetch
+          docker buildx bake --check openclaw
+          cargo images build --platform "$AGENT_PLATFORM" openclaw
+          image="$NEMOCLAW_TEST_OPENCLAW_IMAGE"
+          test "$(docker image inspect -f '{{.Os}}/{{.Architecture}}' "$image")" = linux/amd64
+          test "$(docker run --rm --network none --entrypoint node "$image" -p process.arch)" = x64
+      - name: Run both unmodified Claude-Mem tests including the Fabric gateway
+        run: |
+          rustc --edition 2024 --test crates/nemoclaw-e2e/tests/e2e/claude_mem.rs -o "$RUNNER_TEMP/tests"
+          "$RUNNER_TEMP/tests" --ignored --test-threads=1 | tee "$RUNNER_TEMP/results"
+          grep -F '2 passed; 0 failed' "$RUNNER_TEMP/results" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build pre-integration image from PR base
+        run: |
+          docker tag nc-fabric:openclaw nc-mem-local:after
+          git checkout --detach "$BASE"
+          cargo images build --platform "$AGENT_PLATFORM" openclaw
+          before=$(docker image inspect -f '{{.Size}}' nc-fabric:openclaw)
+          after=$(docker image inspect -f '{{.Size}}' nc-mem-local:after)
+          echo "Image bytes before $before, after $after, difference $((after-before))" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Replay upgrade and opt-out on one persistent sandbox
+        run: |
+          volume=$(docker volume create)
+          trap 'docker volume rm "$volume"' EXIT
+          for phase in before upgrade retain; do
+            image=nc-mem-local:after
+            if [ "$phase" = before ]; then image=nc-fabric:openclaw; fi
+            docker run --rm --network none -e HOME=/sandbox -e XDG_CACHE_HOME=/sandbox/.cache \
+              -e PATH=/opt/fabric/bin:/usr/local/bin:/usr/bin:/bin -w /sandbox/workspace \
+              -v "$volume:/sandbox" -v "$RUNNER_TEMP/upgrade.mjs:/tmp/test.mjs:ro" \
+              --entrypoint node "$image" /tmp/test.mjs "$phase"
+            echo "Passed $phase" >> "$GITHUB_STEP_SUMMARY"
+          done
