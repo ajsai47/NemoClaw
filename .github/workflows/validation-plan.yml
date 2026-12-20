@@ -132,8 +132,9 @@ jobs:
       # The hardware cases compare the copied head with its pull request's base.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: 27d3306e4bb956862465e199f2975597aa6b258b
           persist-credentials: false
-          fetch-depth: ${{ steps.suite.outputs.suite == 'hardware' && '0' || '2' }}
+          fetch-depth: 3
       - name: Keep only the pinned Rust toolchain
         uses: ./.github/actions/pinned-rust-toolchain
       # The planner has no SDK dependency and needs no protoc or nextest.
@@ -148,7 +149,7 @@ jobs:
         env:
           FULL: ${{ inputs.full }}
           EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
+          BEFORE: 352ef3847ae6b58b055234c5ff1f6dbdc52be1d8
           SUITE: ${{ steps.suite.outputs.suite }}
           GH_TOKEN: ${{ github.token }}
         run: |

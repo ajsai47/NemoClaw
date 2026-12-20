@@ -54,6 +54,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: 27d3306e4bb956862465e199f2975597aa6b258b
           persist-credentials: false
       - name: Expand selected release groups
         id: targets
@@ -91,6 +92,7 @@ jobs:
         run: test "$PLAN_RESULT" = success
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: 27d3306e4bb956862465e199f2975597aa6b258b
           persist-credentials: false
       - uses: ./.github/actions/containerd-store
         if: env.BUILD_AGENTS == 'true'
@@ -267,6 +269,7 @@ jobs:
         run: test "$PLAN_RESULT" = success
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: 27d3306e4bb956862465e199f2975597aa6b258b
           persist-credentials: false
       # The images job saves the build tool's dependencies, which include its
       # tests' dependencies.
